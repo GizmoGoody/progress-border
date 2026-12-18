@@ -1,0 +1,65 @@
+# progress-border
+
+A progress bar along a Home Assistant card's border, shared by GizmoGoody's cards ([Border Card](https://github.com/GizmoGoody/border-card) and [Prusa Connect Card](https://github.com/GizmoGoody/prusa-connect-card)), so the bar has the same options, looks and editor fields in each card.
+
+Each card bundles it into its own file. Users install only the card.
+
+## Install
+
+```sh
+npm install github:GizmoGoody/progress-border#v0.1.0
+```
+
+`lit` 3 is a peer dependency: the card's own copy is used.
+
+## Options
+
+Each card keeps the options in its own group (`progress` in Border Card, `progress_edge` in Prusa Connect Card). A card may set its own defaults.
+
+| Option | Default | Values |
+| --- | --- | --- |
+| `enabled` | `false` | `true` or `false` |
+| `path` | `full` | `full` (the whole border), `top`, `right`, `bottom`, `left`, or `custom` (between `start` and `end`) |
+| `start_at` | `top` | With `path: full`: the side whose middle the bar starts from |
+| `start`, `end` | `0`, `360` | With `path: custom`: the angles, in degrees clockwise from the top's middle |
+| `starts_at`, `ends_at` | `0`, `100` | Along one side: where the bar starts and ends, in % of the side, the way it grows |
+| `thickness` | `4` | 0 to 50 px |
+| `direction` | `clockwise` | `clockwise` or `counterclockwise` |
+| `ends` | `straight` | `straight`, `round`, or `spoke` (pointing at the card's center; with `full` and `custom`) |
+| `color` | the card's | Any color, `thresholds`, or a value the card adds (Prusa: `state`) |
+| `thresholds` | `[{below: 20, color: error}, {below: 60, color: warning}, {color: success}]` | With `color: thresholds`: the color of the range the progress is in, lowest first |
+| `track` | `none` | The unfilled part: `none`, `match` (the bar's color, dimmed), or `custom` (`track_color`, dimmed) |
+| `effect` | `none` | `glow`, `pulse`, `breathe`, `flicker`, `shimmer`, `comet`, `chase` or `rainbow` |
+| `text.enabled` | `true` | The text over the card, just inside its edge by the bar: at the bar's start until it fits inside the filled part, then just short of the fill's tip |
+| `text.style` | `outlined` | `outlined`, `filled` or `plain` |
+| `text.template` | `{value}%` | `{value}` is the progress in %; each card adds its own placeholders |
+| `text.color` | `bar` | `bar` (the bar's color) or any color |
+| `visibility` | always | Home Assistant's visibility conditions, as in a card's Visibility tab |
+
+## Use
+
+```ts
+import { barColor, checkProgress, formatText, progressOptions, ProgressBorder, progressStyles } from "@gizmogoody/progress-border";
+
+class MyCard extends LitElement {
+  static styles = [myStyles, progressStyles];
+  // The element the bar covers: positioned, with the card's corner radius, clipping what it holds
+  private _progress = new ProgressBorder(this, () => this.renderRoot.querySelector(".over"));
+
+  render() {
+    const options = progressOptions(this._config.progress, { enabled: true });
+    this._progress.watch(options.visibility, this.hass);
+    const color = barColor(options, percent, "var(--primary-color)");
+    const text = formatText(options.text.template, percent);
+    return html`...<div class="over">${this._progress.render({ options, percent, color, text })}</div>`;
+  }
+}
+```
+
+- `checkProgress(given, "progress")` throws an error that names the first wrong option.
+- `ProgressBorder.watch` follows the visibility conditions with Home Assistant's own conditional card, so every condition works as it does on any card.
+- For the editor: `progressSchema` gives the fields (with help for the option chosen), `progressFormData` and `progressFromForm` convert to and from the form, `minimalProgress` leaves out what does nothing and the defaults, and `loadConditionsEditor` loads Home Assistant's `ha-card-conditions-editor` the way Home Assistant does.
+
+## License
+
+MIT

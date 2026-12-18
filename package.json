@@ -1,0 +1,29 @@
+{
+  "name": "@gizmogoody/progress-border",
+  "version": "0.1.0",
+  "description": "A progress bar along a card's border, shared by GizmoGoody Home Assistant cards.",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "prepare": "tsc",
+    "test": "vitest run"
+  },
+  "peerDependencies": {
+    "lit": "^3.0.0"
+  },
+  "devDependencies": {
+    "lit": "3.3.1",
+    "typescript": "5.9.3",
+    "vitest": "3.2.4"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/GizmoGoody/progress-border.git"
+  }
+}
