@@ -3,8 +3,8 @@
 // conditions with Home Assistant's own conditional card.
 import { html, nothing, svg, type ReactiveController, type ReactiveControllerHost, type TemplateResult } from "lit";
 import { styleMap } from "lit/directives/style-map.js";
-import { barOf, spokeCircle, textPlace, type Bar, type Box } from "./geometry.js";
-import { isSide, textColor, toCssColor, type ProgressOptions } from "./options.js";
+import { barOf, spokeCircle, textPlace, textSide, type Bar, type Box } from "./geometry.js";
+import { isSide, textColor, textItems, toCssColor, type ProgressOptions } from "./options.js";
 
 /** How far the text sits inside the card's edge, and from the bar's start or tip (px). */
 export const TEXT_OFFSET = 4;
@@ -21,8 +21,8 @@ export interface ProgressDraw {
   percent?: number;
   /** The bar's color as CSS (see barColor). */
   color: string;
-  /** The text, filled in (see formatText); none when empty or when the text is off. */
-  text?: string;
+  /** The card's own text items, by name (see textItems); value, the progress, is the bar's own. */
+  text?: Record<string, string | undefined>;
 }
 
 interface HomeAssistantLike {
@@ -182,7 +182,11 @@ export class ProgressBorder implements ReactiveController {
     const root = this.box();
     const text = root?.querySelector<HTMLElement>(".pb-text");
     if (!text || !this._bar || !this._box) return;
-    const { left, top } = textPlace(this._bar, this._box, text.offsetWidth, text.offsetHeight, TEXT_OFFSET);
+    // On the top or bottom edge the items sit in one row; on a side they stack against it
+    const side = textSide(this._bar, this._box);
+    text.classList.toggle("pb-stack", side === "left" || side === "right");
+    text.classList.toggle("pb-against-right", side === "right");
+    const { left, top } = textPlace(this._bar, this._box, text.offsetWidth, text.offsetHeight, TEXT_OFFSET, side);
     text.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
     text.classList.add("placed");
   }
@@ -201,18 +205,18 @@ export class ProgressBorder implements ReactiveController {
     this._bar = known ? bar : undefined;
     const thickness = Math.max(0, options.thickness);
     const effect = known ? options.effect : "none";
-    const text = known && options.text.enabled && draw.text ? draw.text : undefined;
+    const items = known && options.text.enabled ? textItems(options.text.content, percent, draw.text) : [];
     return html`${probe}<div
         class="pb ${known ? "" : "pb-unknown"} pb-${effect}"
         style=${styleMap({ "--pb-color": color })}
       >
         ${thickness > 0 ? this._layers(options, bar, box, thickness, color, effect, known) : nothing}
       </div>
-      ${text
+      ${items.length
         ? html`<span
             class="pb-text pb-${options.text.style}"
             style=${styleMap({ "--pb-text-color": textColor(options, color) })}
-            >${text}</span
+            >${items.map((item) => html`<span class="pb-item">${item}</span>`)}</span
           >`
         : nothing}`;
   }

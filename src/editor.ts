@@ -16,8 +16,8 @@ export interface EditorCard {
   defaults?: Given;
   /** The card's own values for the bar's color (with include_state, "state"), and what each does. */
   color?: { include_state?: boolean; default_color?: string; extra_options?: Item[]; help: Record<string, string> };
-  /** Help for the text's template: what each of the card's placeholders shows. */
-  placeholders: string;
+  /** The card's own text items: name and label, offered after Progress. */
+  items?: [string, string][];
 }
 
 const options = (pairs: [string, string][]) => pairs.map(([value, label]) => ({ value, label }));
@@ -155,7 +155,11 @@ export function progressSchema(given: Given | undefined, card: EditorCard): Item
       schema: [
         { name: "enabled", label: "Show text", helper: "The text sits just inside the card's edge by the bar, at the bar's start until it fits inside the filled part, then just short of the fill's tip.", selector: { boolean: {} } },
         { name: "style", label: "Style", helper: choiceHelp("", o.text.style, STYLE_HELP), selector: select([["outlined", "Outlined"], ["filled", "Filled"], ["plain", "Plain"]]) },
-        { name: "template", label: "Template", helper: card.placeholders, selector: { text: {} } },
+        {
+          name: "content", label: "Content",
+          helper: "What the text shows, in this order; drag to sort. Along the top or bottom edge the items sit in one row; along the left or right side they stack, lined up against that side.",
+          selector: { select: { multiple: true, reorder: true, options: options([["value", "Progress"], ...(card.items ?? [])]) } },
+        },
         {
           name: "color", label: "Text color", helper: choiceHelp("", textColor, TEXT_COLOR_HELP),
           selector: { ui_color: { default_color: "bar", extra_options: [{ value: "bar", label: "Bar color", icon: "mdi:palette" }] } },

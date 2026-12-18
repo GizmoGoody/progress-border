@@ -23,8 +23,8 @@ export interface Threshold {
 export interface ProgressText {
   enabled: boolean;
   style: TextStyle;
-  /** {value} is the progress in %; each card adds its own placeholders. */
-  template: string;
+  /** The items the text shows, in order: value (the progress in %) and the card's own. */
+  content: string[];
   /** A color, or "bar" for the bar's color. */
   color: string;
 }
@@ -81,7 +81,7 @@ export const PROGRESS_DEFAULTS: ProgressOptions = {
     { below: 60, color: "warning" },
     { color: "success" },
   ],
-  text: { enabled: true, style: "outlined", template: "{value}%", color: "bar" },
+  text: { enabled: true, style: "outlined", content: ["value"], color: "bar" },
 };
 
 /** Spoke ends point at the card's center, so they are offered only around the border. */
@@ -126,7 +126,7 @@ const number = (key: string, value: unknown, min: number, max: number, entities 
  * key in the card's YAML; `colors` are the card's own values for color.
  * With `entities`, a number may also be an entity ID, which the card reads.
  */
-export function checkProgress(given: unknown, name: string, colors: string[] = [], entities = false): void {
+export function checkProgress(given: unknown, name: string, colors: string[] = [], entities = false, items: string[] = []): void {
   if (given === undefined) return;
   if (!isObject(given)) throw new Error(`${name} must be a set of options, such as path: top`);
   const p = given as Record<string, unknown>;
@@ -158,7 +158,10 @@ export function checkProgress(given: unknown, name: string, colors: string[] = [
     const t = p.text;
     if (t.enabled !== undefined && typeof t.enabled !== "boolean") throw new Error(`${name}.text.enabled must be true or false`);
     one(`${name}.text.style`, t.style, TEXT_STYLES);
-    if (t.template !== undefined && typeof t.template !== "string") throw new Error(`${name}.text.template must be text, such as {value}%`);
+    const known = ["value", ...items];
+    if (t.content !== undefined && (!Array.isArray(t.content) || !t.content.every((item) => known.includes(item as string)))) {
+      throw new Error(`${name}.text.content must be a list of ${known.join(", ")}`);
+    }
     if (t.color !== undefined && typeof t.color !== "string") throw new Error(`${name}.text.color must be a color, or bar`);
   }
 }
@@ -224,9 +227,9 @@ export function textColor(options: Pick<ProgressOptions, "text">, bar: string): 
   return !color || color === "bar" ? bar : (toCssColor(color) ?? bar);
 }
 
-/** The text with {value} (the progress, rounded) and each of the card's placeholders filled in. */
-export function formatText(template: string, percent: number | undefined, values: Record<string, unknown> = {}): string {
-  let text = template.replaceAll("{value}", percent === undefined ? "" : String(Math.round(percent)));
-  for (const [name, value] of Object.entries(values)) text = text.replaceAll(`{${name}}`, value === undefined ? "" : String(value));
-  return text.trim();
+/** The text's items, in the order of content: value as the progress in %, the others from the card's values; empty ones left out. */
+export function textItems(content: string[], percent: number | undefined, values: Record<string, string | undefined> = {}): string[] {
+  return content
+    .map((item) => (item === "value" ? (percent === undefined ? "" : `${Math.round(percent)}%`) : values[item] ?? ""))
+    .filter((text) => text.trim() !== "");
 }

@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
-  barColor, barOf, checkProgress, formatText, minimalProgress, outlinePath, progressFormData, progressFromForm,
-  progressOptions, progressSchema, sidePath, textColor, textPlace, thresholdColor, thresholdsOf,
+  barColor, barOf, checkProgress, minimalProgress, outlinePath, progressFormData, progressFromForm,
+  progressOptions, progressSchema, sidePath, textColor, textItems, textPlace, textSide, thresholdColor, thresholdsOf,
 } from "../src/index";
 
 const box = { width: 400, height: 100, radius: 12 };
-const card = { placeholders: "{value}: the progress." };
+const card = { items: [["remaining", "Time remaining"]] as [string, string][] };
 
 describe("options", () => {
   it("fills in the defaults, the card's over the package's, the given over both", () => {
@@ -13,7 +13,7 @@ describe("options", () => {
     expect(o.enabled).toBe(true);
     expect(o.track).toBe("match");
     expect(o.thickness).toBe(6);
-    expect(o.text).toEqual({ enabled: false, style: "plain", template: "{value}%", color: "bar" });
+    expect(o.text).toEqual({ enabled: false, style: "plain", content: ["value"], color: "bar" });
   });
 
   it("offers spoke ends only around the border", () => {
@@ -45,13 +45,35 @@ describe("options", () => {
     expect(textColor(progressOptions({ text: { color: "blue" } }), "red")).toBe("var(--blue-color)");
   });
 
-  it("fills in the text", () => {
-    expect(formatText("{value}%", 42.4)).toBe("42%");
-    expect(formatText("{value}% · {remaining}", 42, { remaining: "1 h 5 min" })).toBe("42% · 1 h 5 min");
+  it("fills in the text's items in the order chosen, leaving out empty ones", () => {
+    expect(textItems(["value"], 42.4)).toEqual(["42%"]);
+    expect(textItems(["remaining", "value"], 42, { remaining: "1h 5m" })).toEqual(["1h 5m", "42%"]);
+    expect(textItems(["value", "remaining"], 42, { remaining: "" })).toEqual(["42%"]);
+  });
+
+  it("accepts only the card's own items and value as content", () => {
+    expect(() => checkProgress({ text: { content: ["value", "remaining"] } }, "p", [], false, ["remaining"])).not.toThrow();
+    expect(() => checkProgress({ text: { content: ["remaining"] } }, "p")).toThrow("p.text.content must be a list of value");
+    expect(() => checkProgress({ text: { content: "value" } }, "p")).toThrow();
+  });
+
+  it("offers the items as a sortable list in the editor", () => {
+    const text = progressSchema({}, card).find((f) => f.name === "text") as { schema: Record<string, any>[] };
+    const content = text.schema.find((f) => f.name === "content")!;
+    expect(content.selector.select.reorder).toBe(true);
+    expect(content.selector.select.options.map((o: any) => o.value)).toEqual(["value", "remaining"]);
   });
 });
 
 describe("geometry", () => {
+  it("puts the text against the edge nearest the fill's tip", () => {
+    const full = (percent: number) => barOf(progressOptions({ path: "full" }), box, percent);
+    expect(textSide(full(5), box)).toBe("top");
+    expect(textSide(full(25), box)).toBe("right");
+    expect(textSide(full(50), box)).toBe("bottom");
+    expect(textSide(barOf(progressOptions({ path: "left" }), box, 50), box)).toBe("left");
+  });
+
   it("runs a side clockwise for that side", () => {
     expect(sidePath("top", 400, 100, 4).d).toBe("M0 2L400 2");
     expect(sidePath("bottom", 400, 100, 4).d).toBe("M400 98L0 98");

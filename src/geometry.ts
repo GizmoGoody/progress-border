@@ -183,7 +183,7 @@ export function barOf(options: ProgressOptions, box: Box, percent: number): Bar 
  * ends `offset` short of the fill's tip and moves with it. It always stays
  * inside the card.
  */
-export function textPlace(bar: Bar, box: Box, w: number, h: number, offset: number): { left: number; top: number } {
+export function textPlace(bar: Bar, box: Box, w: number, h: number, offset: number, side?: Side): { left: number; top: number } {
   const { path, from, range, tip, counter } = bar;
   // How much of the path the text takes up where the tip is: its width along a side, its height up one
   const [x0, y0] = path.pointAt(tip - 1);
@@ -195,14 +195,8 @@ export function textPlace(bar: Bar, box: Box, w: number, h: number, offset: numb
   const wanted = counter ? tip + offset + size / 2 : tip - offset - size / 2;
   const middle = high < low ? from + range / 2 : Math.max(low, Math.min(high, wanted));
   const [x, y] = path.pointAt(middle);
-  // Against the card's edge nearest that point
-  const edges: [number, "top" | "right" | "bottom" | "left"][] = [
-    [y, "top"],
-    [box.width - x, "right"],
-    [box.height - y, "bottom"],
-    [x, "left"],
-  ];
-  const nearest = edges.reduce((a, b) => (b[0] < a[0] ? b : a))[1];
+  // Against the side given, or the card's edge nearest that point
+  const nearest = side ?? nearestSide(box, x, y);
   let left = x - w / 2;
   let top = y - h / 2;
   if (nearest === "top") top = offset;
@@ -213,6 +207,18 @@ export function textPlace(bar: Bar, box: Box, w: number, h: number, offset: numb
     left: Math.max(offset, Math.min(box.width - w - offset, left)),
     top: Math.max(offset, Math.min(box.height - h - offset, top)),
   };
+}
+
+/** The card's edge nearest a point. */
+function nearestSide(box: Box, x: number, y: number): Side {
+  const edges: [number, Side][] = [[y, "top"], [box.width - x, "right"], [box.height - y, "bottom"], [x, "left"]];
+  return edges.reduce((a, b) => (b[0] < a[0] ? b : a))[1];
+}
+
+/** The card's edge the text sits against: the one nearest the fill's tip. */
+export function textSide(bar: Bar, box: Box): Side {
+  const [x, y] = bar.path.pointAt(Math.max(bar.from, Math.min(bar.from + bar.range, bar.tip)));
+  return nearestSide(box, x, y);
 }
 
 /**

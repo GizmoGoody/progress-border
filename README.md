@@ -32,14 +32,14 @@ Each card keeps the options in its own group (`progress` in Border Card, `progre
 | `effect` | `none` | `glow`, `pulse`, `breathe`, `flicker`, `shimmer`, `comet`, `chase` or `rainbow` |
 | `text.enabled` | `true` | The text over the card, just inside its edge by the bar: at the bar's start until it fits inside the filled part, then just short of the fill's tip |
 | `text.style` | `outlined` | `outlined`, `filled` or `plain` |
-| `text.template` | `{value}%` | `{value}` is the progress in %; each card adds its own placeholders |
+| `text.content` | `[value]` | The items the text shows, in this order: `value` (the progress in %) and the card's own (Prusa: `remaining`). Along the top or bottom edge they sit in one row; along the left or right side they stack, lined up against that side |
 | `text.color` | `bar` | `bar` (the bar's color) or any color |
 | `visibility` | always | Home Assistant's visibility conditions, as in a card's Visibility tab |
 
 ## Use
 
 ```ts
-import { barColor, checkProgress, formatText, progressOptions, ProgressBorder, progressStyles } from "@gizmogoody/progress-border";
+import { barColor, checkProgress, progressOptions, ProgressBorder, progressStyles } from "@gizmogoody/progress-border";
 
 class MyCard extends LitElement {
   static styles = [myStyles, progressStyles];
@@ -50,13 +50,13 @@ class MyCard extends LitElement {
     const options = progressOptions(this._config.progress, { enabled: true });
     this._progress.watch(options.visibility, this.hass);
     const color = barColor(options, percent, "var(--primary-color)");
-    const text = formatText(options.text.template, percent);
-    return html`...<div class="over">${this._progress.render({ options, percent, color, text })}</div>`;
+    return html`...<div class="over">${this._progress.render({ options, percent, color, text: { remaining: "1h 5m" } })}</div>`;
   }
 }
 ```
 
-- `checkProgress(given, "progress")` throws an error that names the first wrong option.
+- `checkProgress(given, "progress", colors, entities, items)` throws an error that names the first wrong option; `items` names the card's own text items.
+- `text` passes the card's own text items by name; `value`, the progress, is filled in by the bar.
 - `ProgressBorder.watch` follows the visibility conditions with Home Assistant's own conditional card, so every condition works as it does on any card.
 - For the editor: `progressSchema` gives the fields (with help for the option chosen), `progressFormData` and `progressFromForm` convert to and from the form, `minimalProgress` leaves out what does nothing and the defaults, and `loadConditionsEditor` loads Home Assistant's `ha-card-conditions-editor` the way Home Assistant does.
 

@@ -40,10 +40,15 @@ export const progressStyles = css`
   /* The text: placed by the controller, just inside the card's edge by the bar */
   .pb-text {
     position: absolute; left: 0; top: 0; z-index: 1; visibility: hidden; pointer-events: none;
-    padding: 3px 6px; border-radius: 9px; border: 1.5px solid transparent; white-space: nowrap;
-    font-family: var(--ha-font-family-body, inherit); font-size: 11px; font-weight: 700; line-height: 1;
+    display: flex; align-items: center; gap: 0.35em;
+    padding: 2px 5px; border-radius: 8px; border: 1px solid transparent; white-space: nowrap;
+    font-family: var(--ha-font-family-body, inherit); font-size: var(--ha-font-size-xs, 10px); font-weight: 700; line-height: 1;
     color: var(--pb-text-color);
   }
+  .pb-item + .pb-item::before { content: "·"; margin-inline-end: 0.35em; }
+  .pb-text.pb-stack { flex-direction: column; align-items: flex-start; gap: 2px; padding: 3px 5px; border-radius: 6px; }
+  .pb-text.pb-stack.pb-against-right { align-items: flex-end; }
+  .pb-stack .pb-item + .pb-item::before { content: none; }
   .pb-text.placed { visibility: visible; }
   .pb-outlined {
     border-color: currentColor;
@@ -53,7 +58,7 @@ export const progressStyles = css`
     background: var(--pb-text-color); border-color: var(--pb-text-color);
     color: var(--ha-card-background, var(--card-background-color, #fff));
   }
-  .pb-plain { padding: 3px 0; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8); }
+  .pb-plain { padding: 2px 0; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8); }
 
   @media (prefers-reduced-motion: reduce) {
     .pb-layer, .pb-layer path { animation: none !important; transition: none !important; }
