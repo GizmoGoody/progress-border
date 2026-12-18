@@ -215,16 +215,18 @@ export function textPlace(bar: Bar, box: Box, w: number, h: number, offset: numb
   };
 }
 
-/** The points of a wedge from the box's center between two angles (degrees clockwise from the top), reaching past its corners. */
-export function wedge(box: Box, start: number, sweep: number): string {
+/**
+ * For spoke ends: a circle around the box's center, starting at the top and running clockwise, whose
+ * stroke reaches from the center past the corners. A dash along it covers a wedge between two angles,
+ * and the dash can be animated like the bar's own.
+ */
+export function spokeCircle(box: Box): { d: string; length: number; width: number } {
   const cx = box.width / 2;
   const cy = box.height / 2;
-  const r = Math.hypot(box.width, box.height);
-  const points = [`${cx},${cy}`];
-  const steps = Math.max(1, Math.ceil(Math.abs(sweep) / 5));
-  for (let i = 0; i <= steps; i++) {
-    const a = ((start + (sweep * i) / steps) * Math.PI) / 180;
-    points.push(`${(cx + r * Math.sin(a)).toFixed(2)},${(cy - r * Math.cos(a)).toFixed(2)}`);
-  }
-  return points.join(" ");
+  const r = Math.hypot(box.width, box.height) / 2 + 1;
+  return {
+    d: `M ${cx} ${cy - r} A ${r} ${r} 0 1 1 ${cx} ${cy + r} A ${r} ${r} 0 1 1 ${cx} ${cy - r}`,
+    length: 2 * Math.PI * r,
+    width: 2 * r,
+  };
 }

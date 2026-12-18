@@ -3,7 +3,7 @@
 // conditions with Home Assistant's own conditional card.
 import { html, nothing, svg, type ReactiveController, type ReactiveControllerHost, type TemplateResult } from "lit";
 import { styleMap } from "lit/directives/style-map.js";
-import { barOf, textPlace, wedge, type Bar, type Box } from "./geometry.js";
+import { barOf, spokeCircle, textPlace, type Bar, type Box } from "./geometry.js";
 import { isSide, textColor, toCssColor, type ProgressOptions } from "./options.js";
 
 /** How far the text sits inside the card's edge, and from the bar's start or tip (px). */
@@ -223,7 +223,7 @@ export class ProgressBorder implements ReactiveController {
     const caps = o.ends === "round" ? "round" : "butt";
     const view = `0 0 ${box.width} ${box.height}`;
     const track = trackColor(o, color);
-    // Spoke ends: the whole range drawn, cut by wedges from the center; otherwise a dash along the path
+    // Spoke ends: the whole range drawn, masked by wedges from the center; otherwise a dash along the path
     const fillAngles = o.direction === "counterclockwise"
       ? [angles.start + angles.total - angles.filled, angles.filled]
       : [angles.start, angles.filled];
@@ -240,24 +240,31 @@ export class ProgressBorder implements ReactiveController {
         ...extra,
       })}
     ></path>`;
-    const clip = (id: string, a: number[]) => svg`<clipPath id=${id}><polygon points=${wedge(box, a[0], a[1])}></polygon></clipPath>`;
+    const circle = spokeCircle(box);
+    const wedge = (id: string, a: number[]) => svg`<mask id=${id} maskUnits="userSpaceOnUse" x="0" y="0" width=${box.width} height=${box.height}>
+        <path d=${circle.d} style=${styleMap({
+          stroke: "#fff",
+          "stroke-width": `${circle.width}px`,
+          ...dash((a[0] / 360) * circle.length, (Math.max(0, a[1]) / 360) * circle.length, circle.length),
+        })}></path>
+      </mask>`;
     const showFill = filled > 0.5;
     return html`
       ${track && (spoke ? trackAngles[1] > 0.1 : range - filled > 0.5)
         ? html`<svg class="pb-layer pb-track" viewBox=${view} aria-hidden="true">
-            ${spoke ? clip("pb-track-wedge", trackAngles) : nothing}
-            <g clip-path=${spoke ? "url(#pb-track-wedge)" : ""}>${stroke(from, range, track)}</g>
+            ${spoke ? wedge("pb-track-wedge", trackAngles) : nothing}
+            <g mask=${spoke ? "url(#pb-track-wedge)" : ""}>${stroke(from, range, track)}</g>
           </svg>`
         : nothing}
       ${showFill
         ? html`<svg class="pb-layer pb-fill" viewBox=${view} aria-hidden="true">
-            ${spoke ? clip("pb-fill-wedge", fillAngles) : nothing}
-            <g clip-path=${spoke ? "url(#pb-fill-wedge)" : ""}>${stroke(fillFrom, filled, "var(--pb-color)")}</g>
+            ${spoke ? wedge("pb-fill-wedge", fillAngles) : nothing}
+            <g mask=${spoke ? "url(#pb-fill-wedge)" : ""}>${stroke(fillFrom, filled, "var(--pb-color)")}</g>
           </svg>`
         : nothing}
       ${known && showFill && MOVING.has(effect)
         ? html`<svg class="pb-layer pb-moving" viewBox=${view} aria-hidden="true">
-            ${spoke ? clip("pb-move-wedge", fillAngles) : nothing}
+            ${spoke ? wedge("pb-move-wedge", fillAngles) : nothing}
             <defs>
               <mask id="pb-fill-mask" maskUnits="userSpaceOnUse" x="0" y="0" width=${box.width} height=${box.height}>
                 ${svg`<path d=${path.d} style=${styleMap({
@@ -266,9 +273,9 @@ export class ProgressBorder implements ReactiveController {
                 })}></path>`}
               </mask>
             </defs>
-            <g clip-path=${spoke ? "url(#pb-move-wedge)" : ""} mask="url(#pb-fill-mask)">
+            <g mask=${spoke ? "url(#pb-move-wedge)" : ""}><g mask="url(#pb-fill-mask)">
               ${this._moving(effect, path.d, path.length, thickness, fillFrom, filled, bar.counter, !isSide(o.path))}
-            </g>
+            </g></g>
           </svg>`
         : nothing}
     `;
