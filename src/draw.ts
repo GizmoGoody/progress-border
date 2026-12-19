@@ -108,8 +108,9 @@ export class ProgressBorder implements ReactiveController {
    * Assistant's conditional card checks them (also the ones only Home
    * Assistant's server can check), so they work as they do on any card.
    */
-  watch(conditions: unknown[] | undefined, hass: HomeAssistantLike | undefined): void {
-    const key = conditions?.length ? JSON.stringify(conditions) : undefined;
+  watch(conditions: unknown[] | undefined, hass: HomeAssistantLike | undefined, editing = false): void {
+    // While the card is edited (its preview), the bar shows whatever its conditions say, as Home Assistant shows a hidden card
+    const key = !editing && conditions?.length ? JSON.stringify(conditions) : undefined;
     if (!key) {
       this._conditions = undefined;
       this._probe = undefined;

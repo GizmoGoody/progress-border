@@ -7,7 +7,7 @@ Each card bundles it into its own file. Users install only the card.
 ## Install
 
 ```sh
-npm install github:GizmoGoody/progress-border#v0.2.1
+npm install github:GizmoGoody/progress-border#v0.3.0
 ```
 
 `lit` 3 is a peer dependency: the card's own copy is used.
@@ -30,7 +30,7 @@ Each card keeps the options in its own group (`progress` in Border Card, `progre
 | `thresholds` | `[{below: 20, color: error}, {below: 60, color: warning}, {color: success}]` | With `color: thresholds`: the color of the range the progress is in, lowest first |
 | `track` | `none` | The unfilled part: `none`, `match` (the bar's color, dimmed), or `custom` (`track_color`, dimmed) |
 | `effect` | `none` | `glow`, `pulse`, `breathe`, `flicker`, `shimmer`, `comet`, `chase` or `rainbow` |
-| `text.enabled` | `true` | The text over the card, just inside its edge by the bar: at the bar's start until it fits inside the filled part, then just short of the fill's tip |
+| `text.enabled` | `false` | The text over the card, just inside its edge by the bar: at the bar's start until it fits inside the filled part, then just short of the fill's tip |
 | `text.style` | `outlined` | `outlined`, `filled` or `plain` |
 | `text.content` | `[value]` | The items the text shows, in this order: `value` (the progress in %) and the card's own (Prusa: `remaining`). Along the top or bottom edge they sit in one row; along the left or right side they stack, lined up against that side |
 | `text.color` | `bar` | `bar` (the bar's color) or any color |
@@ -48,7 +48,7 @@ class MyCard extends LitElement {
 
   render() {
     const options = progressOptions(this._config.progress, { enabled: true });
-    this._progress.watch(options.visibility, this.hass);
+    this._progress.watch(options.visibility, this.hass, this.preview);
     const color = barColor(options, percent, "var(--primary-color)");
     return html`...<div class="over">${this._progress.render({ options, percent, color, text: { remaining: "1h 5m" } })}</div>`;
   }
@@ -57,7 +57,7 @@ class MyCard extends LitElement {
 
 - `checkProgress(given, "progress", colors, entities, items)` throws an error that names the first wrong option; `items` names the card's own text items.
 - `text` passes the card's own text items by name; `value`, the progress, is filled in by the bar.
-- `ProgressBorder.watch` follows the visibility conditions with Home Assistant's own conditional card, so every condition works as it does on any card.
+- `ProgressBorder.watch(conditions, hass, editing)` follows the visibility conditions with Home Assistant's own conditional card, so every condition works as it does on any card. Pass the card's `preview` as `editing`: while the card is edited, the bar shows whatever its conditions say, as Home Assistant shows a hidden card. A card may show a sample value then, when it has none.
 - For the editor: `progressSchema` gives the fields (with help for the option chosen), `progressFormData` and `progressFromForm` convert to and from the form, `minimalProgress` leaves out what does nothing and the defaults, and `loadConditionsEditor` loads Home Assistant's `ha-card-conditions-editor` the way Home Assistant does.
 
 ## License

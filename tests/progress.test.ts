@@ -149,7 +149,7 @@ describe("editor", () => {
   });
 
   it("leaves out what does nothing, and the defaults", () => {
-    expect(minimalProgress({ path: "top", start: 10, start_at: "left", thickness: 4, text: { enabled: true } })).toEqual({ path: "top" });
+    expect(minimalProgress({ path: "top", start: 10, start_at: "left", thickness: 4, text: { enabled: false } })).toEqual({ path: "top" });
     expect(minimalProgress({ path: "full", starts_at: 10, track_color: "red", thresholds: [] })).toBeUndefined();
     expect(minimalProgress({ enabled: true }, { enabled: true })).toBeUndefined();
     expect(minimalProgress({ visibility: [{ condition: "state" }] })).toEqual({ visibility: [{ condition: "state" }] });

@@ -81,7 +81,7 @@ export const PROGRESS_DEFAULTS: ProgressOptions = {
     { below: 60, color: "warning" },
     { color: "success" },
   ],
-  text: { enabled: true, style: "outlined", content: ["value"], color: "bar" },
+  text: { enabled: false, style: "outlined", content: ["value"], color: "bar" },
 };
 
 /** Spoke ends point at the card's center, so they are offered only around the border. */
