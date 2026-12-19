@@ -9,33 +9,41 @@ export const progressStyles = css`
   .pb { position: absolute; inset: 0; pointer-events: none; }
   .pb-layer { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
   .pb-layer path { fill: none; transition: stroke-dasharray 0.5s ease, stroke-dashoffset 0.5s ease; }
-  .pb-layer path.pb-run, .pb-layer path.pb-dashes { transition: none; }
+  .pb-layer path.pb-run, .pb-layer .pb-lamps path, .pb-layer .pb-spin path { transition: none; }
 
-  /* Effects on the fill */
-  .pb-glow .pb-fill { filter: drop-shadow(0 0 4px var(--pb-color)) drop-shadow(0 0 8px var(--pb-color)); }
-  .pb-pulse .pb-fill { animation: pb-pulse 2s ease-in-out infinite; }
-  .pb-breathe .pb-fill { animation: pb-breathe 3s ease-in-out infinite; }
-  .pb-flicker .pb-fill { animation: pb-flicker 4s linear infinite; }
-  .pb-rainbow .pb-fill { animation: pb-hue 6s linear infinite; }
-  .pb-chase .pb-fill { opacity: 0.3; }
-  .pb-comet .pb-fill { opacity: 0.45; }
-  .pb-run { animation: pb-run 2.5s linear infinite; }
-  .pb-dashes { animation: pb-chase 1s linear infinite; }
-  /* While the progress is not known, the whole range pulses */
-  .pb-unknown .pb-fill { animation: pb-breathe 2s ease-in-out infinite; }
+  /* Glow: on the lit part (the fill and the travel) */
+  .pb-halo .pb-lit { filter: drop-shadow(0 0 4px var(--pb-color)) drop-shadow(0 0 12px var(--pb-color)); }
+  /* Color: on the whole bar */
+  .pb-rainbow .pb-hue { animation: pb-hue 6s linear infinite; }
+  /* Rhythm: the lit part's brightness, its glow included; the track stays steady */
+  .pb-breathe .pb-rhythm { animation: pb-breathe calc(3.2s / var(--pb-kr, 1)) ease-in-out infinite; }
+  .pb-flicker .pb-rhythm { animation: pb-neon calc(5s / var(--pb-kr, 1)) linear infinite; }
+  /* Travel: the fill is dimmed under travel in the bar's own color */
+  .pb-dim .pb-fill { opacity: 0.4; }
+  .pb-dimmer .pb-fill { opacity: 0.18; }
+  .pb-run { animation: pb-run var(--pb-d) linear infinite; }
+  .pb-head { filter: drop-shadow(0 0 2px #fff); }
+  .pb-sheen { filter: blur(2.5px); }
+  .pb-twinkle { animation: pb-twinkle 1.7s ease-in-out infinite; }
+  .pb-twinkle-slow { animation-duration: 2.3s; animation-direction: reverse; }
+  .pb-lamps { filter: drop-shadow(0 0 2px var(--pb-color)) drop-shadow(0 0 5px var(--pb-color)); }
+  .pb-bulb { animation: pb-bulb 0.9s steps(1) infinite; }
+  .pb-spin { animation: pb-spin 12s linear infinite; }
+  /* While the progress is not known, the whole range breathes */
+  .pb-unknown .pb-rhythm { animation: pb-breathe 2s ease-in-out infinite; }
 
-  @keyframes pb-pulse {
-    0%, 100% { filter: drop-shadow(0 0 1px var(--pb-color)); }
-    50% { filter: drop-shadow(0 0 6px var(--pb-color)) drop-shadow(0 0 10px var(--pb-color)); }
-  }
-  @keyframes pb-breathe { 50% { opacity: 0.25; } }
-  @keyframes pb-flicker {
-    0%, 19%, 21%, 23%, 25%, 54%, 56%, 100% { opacity: 1; }
-    20%, 24%, 55% { opacity: 0.3; }
-  }
   @keyframes pb-hue { to { filter: hue-rotate(360deg); } }
-  @keyframes pb-run { from { stroke-dashoffset: var(--pb-run-from); } to { stroke-dashoffset: var(--pb-run-to); } }
-  @keyframes pb-chase { to { stroke-dashoffset: var(--pb-chase-step); } }
+  @keyframes pb-breathe { 50% { opacity: 0.2; } }
+  @keyframes pb-neon {
+    0%, 30%, 33%, 36%, 38%, 70%, 72%, 100% { opacity: 1; }
+    31%, 34% { opacity: 0.15; }
+    37% { opacity: 0.5; }
+    71% { opacity: 0.25; }
+  }
+  @keyframes pb-run { from { stroke-dashoffset: var(--pb-f); } to { stroke-dashoffset: var(--pb-e); } }
+  @keyframes pb-twinkle { 50% { opacity: 0.4; } }
+  @keyframes pb-bulb { 0% { opacity: 1; } 33.33%, 100% { opacity: 0; } }
+  @keyframes pb-spin { to { transform: rotate(360deg); } }
 
   /* The text: placed by the controller, just inside the card's edge by the bar */
   .pb-text {
@@ -61,7 +69,7 @@ export const progressStyles = css`
   .pb-plain { padding: 2px 0; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8); }
 
   @media (prefers-reduced-motion: reduce) {
-    .pb-layer, .pb-layer path { animation: none !important; transition: none !important; }
-    .pb-run, .pb-chase path.pb-dashes { display: none; }
+    .pb, .pb * { animation: none !important; transition: none !important; }
+    .pb-run, .pb-lamps, .pb-spin { display: none; }
   }
 `;
