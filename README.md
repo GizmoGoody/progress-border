@@ -7,7 +7,7 @@ Each card bundles it into its own file. Users install only the card.
 ## Install
 
 ```sh
-npm install github:GizmoGoody/progress-border#v0.1.0
+npm install github:GizmoGoody/progress-border#v0.2.0
 ```
 
 `lit` 3 is a peer dependency: the card's own copy is used.
