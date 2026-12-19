@@ -106,7 +106,7 @@ export function progressSchema(given: Given | undefined, card: EditorCard): Item
   if (spokeAllowed(o.path)) ends.push(["spoke", "Spoke"]);
   const textColor = !o.text.color || o.text.color === "bar" ? "bar" : "color";
   return [
-    { name: "enabled", label: "Enabled", selector: { boolean: {} } },
+    { name: "enabled", label: "Enabled", helper: "Shows the progress bar along the card's border.", selector: { boolean: {} } },
     { name: "path", label: "Path", helper: choiceHelp("", o.path, PATH_HELP), selector: select(PATH_LABELS) },
     ...(o.path === "full"
       ? [{ name: "start_at", label: "Start at", helper: "The side whose middle the bar starts from.", selector: select(SIDE_LABELS) }]
