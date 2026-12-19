@@ -129,6 +129,12 @@ describe("editor", () => {
     expect(names({ track: "custom" })).toContain('"track_color"');
   });
 
+  it("gives each switch one help line", () => {
+    const schema = progressSchema({}, card) as { name: string; helper?: string; schema?: { name: string; helper?: string }[] }[];
+    expect(schema.find((i) => i.name === "enabled")?.helper).toBe("Shows the progress bar along the card's border.");
+    expect(schema.find((i) => i.name === "text")?.schema?.find((i) => i.name === "enabled")?.helper).toBeTruthy();
+  });
+
   it("names the way the bar grows for the path chosen", () => {
     const help = (given: object) => (progressSchema(given, card).find((i) => i.name === "direction") as { helper: string }).helper;
     expect(help({ path: "left" })).toBe("The bar grows from bottom to top.");
