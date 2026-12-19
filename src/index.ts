@@ -6,3 +6,5 @@ export * from "./geometry.js";
 export * from "./draw.js";
 export * from "./styles.js";
 export * from "./editor.js";
+export * from "./entities.js";
+export * from "./source.js";

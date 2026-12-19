@@ -3,12 +3,12 @@
 // do nothing or are the defaults, and Home Assistant's own conditions
 // editor for the bar's visibility.
 import {
-  PROGRESS_DEFAULTS, isSide, progressOptions, spokeAllowed, thresholdsOf,
-  type ProgressOptions, type ProgressText, type Threshold,
+  PROGRESS_DEFAULTS, effectList, effectsOf, isSide, progressOptions, spokeAllowed, thresholdsOf,
+  type Effect, type ProgressGiven, type Threshold,
 } from "./options.js";
 
 type Item = Record<string, unknown>;
-type Given = Partial<Omit<ProgressOptions, "text">> & { text?: Partial<ProgressText> };
+type Given = ProgressGiven;
 
 /** What a card adds to the bar's fields. */
 export interface EditorCard {
@@ -18,7 +18,15 @@ export interface EditorCard {
   color?: { include_state?: boolean; default_color?: string; extra_options?: Item[]; help: Record<string, string> };
   /** The card's own text items: name and label, offered after Progress. */
   items?: [string, string][];
+  /** False when the card sets the bar's effects elsewhere (Border Card: the border's effects). */
+  effects?: boolean;
 }
+
+/** The bar's fields that take a value or an entity, by their path in the form's data (see bindEntities). */
+export const PROGRESS_BINDABLE = [
+  "thickness", "starts_at", "ends_at", "start", "end", "color", "track_color",
+  "color_1", "color_2", "color_3", "text.color", "rhythm_speed", "travel_speed",
+];
 
 const options = (pairs: [string, string][]) => pairs.map(([value, label]) => ({ value, label }));
 const select = (pairs: [string, string][]) => ({ select: { mode: "dropdown", options: options(pairs) } });
@@ -61,21 +69,83 @@ const TRACK_HELP: Record<string, string> = {
   match: "Match: the unfilled part shows in the bar's color, dimmed.",
   custom: "Custom: the unfilled part shows in the track color below, dimmed.",
 };
-export const EFFECT_LABELS: [string, string][] = [
-  ["none", "None"], ["glow", "Glow"], ["pulse", "Pulse"], ["breathe", "Breathe"], ["flicker", "Flicker"],
-  ["shimmer", "Shimmer"], ["comet", "Comet"], ["chase", "Chase"], ["rainbow", "Rainbow"],
-];
-const EFFECT_HELP: Record<string, string> = {
-  none: "None: the bar stays still.",
-  glow: "Glow: the bar glows in its color.",
-  pulse: "Pulse: the bar's glow grows and fades.",
-  breathe: "Breathe: the bar fades out and back in.",
-  flicker: "Flicker: the bar flickers now and then.",
-  shimmer: "Shimmer: a shine runs along the bar the way it grows.",
-  comet: "Comet: a bright head with a tail runs along the bar the way it grows.",
-  chase: "Chase: dashes run along the bar the way it grows.",
-  rainbow: "Rainbow: the bar's color cycles through the rainbow.",
+/** Each kind of effect's menu: its options (None first), and what each does to the thing it is on (the bar, the border). */
+const EFFECT_MENUS: Record<string, { label: string; lead: string; options: [string, string, string][] }> = {
+  glow: { label: "Glow", lead: "Light around the {}.", options: [
+    ["none", "None", "no light spreads from the {}"],
+    ["halo", "Halo", "soft light spreads from the {}, inside and out"],
+  ] },
+  color: { label: "Color", lead: "How the color changes.", options: [
+    ["none", "None", "the color stays as set"],
+    ["rainbow", "Rainbow", "the color cycles through the rainbow"],
+  ] },
+  rhythm: { label: "Rhythm", lead: "How the brightness changes over time.", options: [
+    ["none", "None", "the brightness stays steady"],
+    ["breathe", "Breathe", "the {}, glow included, slowly fades out and back in"],
+    ["flicker", "Flicker", "the {}, glow included, stutters now and then, like a neon sign"],
+  ] },
+  travel: { label: "Travel", lead: "Light that runs along the {}.", options: [
+    ["none", "None", "nothing runs along the {}"],
+    ["shimmer", "Shimmer", "soft sheens drift both ways along the {}"],
+    ["comet", "Comet", "a bright head with a fading tail runs along the {}"],
+    ["marquee", "Marquee", "lights along the {} blink in turn, like a theater sign"],
+    ["pinwheel", "Pinwheel", "spokes from the card's center sweep around the {}"],
+  ] },
 };
+/** The effect fields' names in the form's data, by kind. */
+const EFFECT_FIELDS = { glow: "effect_glow", color: "effect_color", rhythm: "effect_rhythm", travel: "effect_travel" } as const;
+const speedBox = { number: { mode: "box", min: 1, step: 1, unit_of_measurement: "%" } };
+
+/**
+ * The effect fields, in an Effects group: Glow, Color, Rhythm and Travel,
+ * the last two each with its speed. `subject` names what they are on, for
+ * their help (the bar, the border); `lead` is the group's first line.
+ */
+export function effectSchema(given: { effect?: unknown }, subject = "bar", lead?: string): Item {
+  const chosen = effectsOf(effectList(given.effect));
+  const menu = (kind: keyof typeof EFFECT_MENUS) => {
+    const m = EFFECT_MENUS[kind];
+    const value = chosen[kind as keyof typeof chosen];
+    const option = m.options.find(([v]) => v === value) ?? m.options[0];
+    return {
+      name: EFFECT_FIELDS[kind as keyof typeof EFFECT_FIELDS],
+      label: m.label,
+      helper: `${m.lead} ${option[1]}: ${option[2]}.`.replaceAll("{}", subject),
+      selector: select(m.options.map(([v, l]) => [v, l] as [string, string])),
+    };
+  };
+  const speed = (name: string, label: string, of: string) => ({ name, label, helper: `How fast ${of} runs; 100% is its normal speed.`, selector: speedBox });
+  return {
+    type: "expandable", name: "effects", flatten: true, title: "Effects",
+    ...(lead ? { helper: lead } : {}),
+    schema: [
+      { type: "grid", name: "", schema: [menu("glow"), menu("color")] },
+      { type: "grid", name: "", schema: [menu("rhythm"), speed("rhythm_speed", "Rhythm speed", "Rhythm")] },
+      { type: "grid", name: "", schema: [menu("travel"), speed("travel_speed", "Travel speed", "Travel")] },
+    ],
+  };
+}
+
+/** The effect fields' data: each kind's effect, and the speeds (100 when not set). */
+export function effectFormData(given: { effect?: unknown; rhythm_speed?: unknown; travel_speed?: unknown }): Item {
+  const chosen = effectsOf(effectList(given.effect));
+  return {
+    effect_glow: chosen.glow, effect_color: chosen.color, effect_rhythm: chosen.rhythm, effect_travel: chosen.travel,
+    rhythm_speed: given.rhythm_speed ?? PROGRESS_DEFAULTS.rhythm_speed,
+    travel_speed: given.travel_speed ?? PROGRESS_DEFAULTS.travel_speed,
+  };
+}
+
+/** The effect fields back as effect (one effect, a list, or left out) on the rest of the data. */
+export function effectFromForm<T extends Item>(data: T): Omit<T, "effect_glow" | "effect_color" | "effect_rhythm" | "effect_travel"> & { effect?: Effect | Effect[] } {
+  const { effect_glow, effect_color, effect_rhythm, effect_travel, effect: _old, ...rest } = data as Item;
+  const list = effectList([effect_glow, effect_color, effect_rhythm, effect_travel]);
+  const out: Item = { ...rest };
+  if (list.length === 1) out.effect = list[0];
+  else if (list.length > 1) out.effect = list;
+  return out as never;
+}
+
 const STYLE_HELP: Record<string, string> = {
   outlined: "Outlined: a pill outlined in the text's color.",
   filled: "Filled: a pill filled with the text's color.",
@@ -113,14 +183,14 @@ export function progressSchema(given: Given | undefined, card: EditorCard): Item
       : []),
     {
       type: "grid", name: "", schema: [
-        { name: "thickness", label: "Thickness", selector: box(0, 50, "px") },
+        { name: "thickness", label: "Thickness", helper: "The bar's width; 0 hides the bar.", selector: box(0, 50, "px") },
         ...(side ? [
-          { name: "starts_at", label: "Starts at", selector: box(0, 100, "%") },
-          { name: "ends_at", label: "Ends at", selector: box(0, 100, "%") },
+          { name: "starts_at", label: "Starts at", helper: "Where the bar starts along the side, in the direction it grows.", selector: box(0, 100, "%") },
+          { name: "ends_at", label: "Ends at", helper: "Where the bar ends along the side, in the direction it grows.", selector: box(0, 100, "%") },
         ] : []),
         ...(o.path === "custom" ? [
-          { name: "start", label: "Start angle", selector: box(0, 359, "°") },
-          { name: "end", label: "End angle", selector: box(1, 360, "°") },
+          { name: "start", label: "Start angle", helper: "Degrees clockwise from the top's middle.", selector: box(0, 359, "°") },
+          { name: "end", label: "End angle", helper: "Degrees clockwise from the top's middle.", selector: box(1, 360, "°") },
         ] : []),
       ],
     },
@@ -138,18 +208,18 @@ export function progressSchema(given: Given | undefined, card: EditorCard): Item
     },
     ...(o.color === "thresholds" ? [
       { type: "grid", name: "", schema: [
-        { name: "color_1", label: "Low color", selector: { ui_color: {} } },
-        { name: "split_1", label: "Up to", selector: box(0, 100, "%") },
+        { name: "color_1", label: "Low color", helper: "The color from 0% up to the limit beside it.", selector: { ui_color: {} } },
+        { name: "split_1", label: "Up to", helper: "Where the low range ends.", selector: box(0, 100, "%") },
       ] },
       { type: "grid", name: "", schema: [
-        { name: "color_2", label: "Middle color", selector: { ui_color: {} } },
-        { name: "split_2", label: "Up to", selector: box(0, 100, "%") },
+        { name: "color_2", label: "Middle color", helper: "The color from the low range up to the limit beside it.", selector: { ui_color: {} } },
+        { name: "split_2", label: "Up to", helper: "Where the middle range ends.", selector: box(0, 100, "%") },
       ] },
       { name: "color_3", label: "High color", helper: "Above the middle range, up to 100%.", selector: { ui_color: {} } },
     ] : []),
     { name: "track", label: "Track", helper: choiceHelp("The unfilled part of the bar.", o.track, TRACK_HELP), selector: select([["none", "None"], ["match", "Match"], ["custom", "Custom"]]) },
-    ...(o.track === "custom" ? [{ name: "track_color", label: "Track color", selector: { ui_color: {} } }] : []),
-    { name: "effect", label: "Effect", helper: choiceHelp("", o.effect, EFFECT_HELP), selector: select(EFFECT_LABELS) },
+    ...(o.track === "custom" ? [{ name: "track_color", label: "Track color", helper: "The unfilled part's color, dimmed.", selector: { ui_color: {} } }] : []),
+    ...(card.effects === false ? [] : [effectSchema(o)]),
     {
       type: "expandable", name: "text", title: "Text",
       schema: [
@@ -173,8 +243,10 @@ export function progressSchema(given: Given | undefined, card: EditorCard): Item
 export function progressFormData(given: Given | undefined, card: EditorCard): Item {
   const { thresholds: _saved, visibility: _shown, ...o } = progressOptions(given, card.defaults);
   const ranges = thresholdsOf({ thresholds: given?.thresholds ?? PROGRESS_DEFAULTS.thresholds });
+  const { effect: _effect, rhythm_speed: _r, travel_speed: _t, ...bar } = o;
   return {
-    ...o,
+    ...bar,
+    ...(card.effects === false ? {} : effectFormData(given ?? {})),
     text: { ...o.text },
     color_1: ranges[0]?.color, split_1: ranges[0]?.below,
     color_2: ranges[1]?.color, split_2: ranges[1]?.below,
@@ -191,7 +263,8 @@ export function progressFromForm(data: Item, given?: Given): Given {
     { below: split_2 ?? middle.below, color: color_2 || middle.color },
     { color: color_3 || high.color },
   ];
-  return { ...rest, thresholds, ...(given?.visibility !== undefined ? { visibility: given.visibility } : {}) } as Given;
+  const out = "effect_glow" in rest ? effectFromForm(rest) : rest;
+  return { ...out, thresholds, ...(given?.visibility !== undefined ? { visibility: given.visibility } : {}) } as Given;
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -216,7 +289,8 @@ export function minimalProgress(given: Given | undefined, defaults: Given = {}):
   if (full.color !== "thresholds") delete out.thresholds;
   for (const [key, value] of Object.entries(out)) {
     if (key === "text" || key === "visibility") continue;
-    if (value === undefined || value === "" || same(value, (base as unknown as Record<string, unknown>)[key])) delete out[key];
+    const compared = key === "effect" ? effectList(value) : value;
+    if (value === undefined || value === "" || same(compared, (base as unknown as Record<string, unknown>)[key])) delete out[key];
   }
   if (out.color === undefined) delete out.color;
   if (given.text && typeof given.text === "object") {

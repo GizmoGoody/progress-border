@@ -4,15 +4,17 @@
 import { html, nothing, svg, type ReactiveController, type ReactiveControllerHost, type TemplateResult } from "lit";
 import { styleMap } from "lit/directives/style-map.js";
 import { barOf, spokeCircle, textPlace, textSide, type Bar, type Box } from "./geometry.js";
-import { isSide, textColor, textItems, toCssColor, type ProgressOptions } from "./options.js";
+import { effectsOf, isSide, textColor, textItems, toCssColor, type Effects, type ProgressOptions } from "./options.js";
 
 /** How far the text sits inside the card's edge, and from the bar's start or tip (px). */
 export const TEXT_OFFSET = 4;
 /** The strength of a track's color, so the fill always stands out. */
 export const TRACK_STRENGTH = "30%";
 
-const MOVING = new Set(["shimmer", "comet", "chase"]);
-const COMET_TAIL = [1, 0.75, 0.5, 0.3, 0.15];
+/** The travel's normal speed: how far it runs in a second (px). */
+const TRAVEL_PACE = 1000 / 2.6;
+const NO_EFFECTS: Effects = { glow: "none", color: "none", rhythm: "none", travel: "none" };
+let controllers = 0;
 
 export interface ProgressDraw {
   /** The options, with the defaults filled in (see progressOptions). */
@@ -69,6 +71,8 @@ export class ProgressBorder implements ReactiveController {
   private _probe?: ConditionalCard;
   private _visible = true;
   private _waiting = false;
+  /** Makes the ids of the bar's masks unique, also with two bars in one card. */
+  private readonly _id = `pb${++controllers}`;
 
   constructor(
     private readonly host: ReactiveControllerHost & HTMLElement,
@@ -203,15 +207,24 @@ export class ProgressBorder implements ReactiveController {
     const { options, percent, color } = draw;
     const known = percent !== undefined;
     const bar = barOf(options, box, known ? percent : 100);
-    this._bar = known ? bar : undefined;
     const thickness = Math.max(0, options.thickness);
-    const effect = known ? options.effect : "none";
+    const fx = known ? effectsOf(options.effect) : NO_EFFECTS;
     const items = known && options.text.enabled ? textItems(options.text.content, percent, draw.text) : [];
+    // Kept only for placing this bar's own text, so a second bar on the card never moves it
+    this._bar = items.length ? bar : undefined;
+    const classes = [
+      "pb",
+      known ? "" : "pb-unknown",
+      fx.glow !== "none" ? `pb-${fx.glow}` : "",
+      fx.color !== "none" ? `pb-${fx.color}` : "",
+      fx.rhythm !== "none" ? `pb-${fx.rhythm}` : "",
+      fx.travel === "pinwheel" ? "pb-dim" : fx.travel === "comet" || fx.travel === "marquee" ? "pb-dimmer" : "",
+    ].filter(Boolean).join(" ");
     return html`${probe}<div
-        class="pb ${known ? "" : "pb-unknown"} pb-${effect}"
-        style=${styleMap({ "--pb-color": color })}
+        class=${classes}
+        style=${styleMap({ "--pb-color": color, "--pb-kr": String(Math.max(0.01, options.rhythm_speed) / 100) })}
       >
-        ${thickness > 0 ? this._layers(options, bar, box, thickness, color, effect, known) : nothing}
+        ${thickness > 0 ? this._layers(options, bar, box, thickness, color, fx.travel) : nothing}
       </div>
       ${items.length
         ? html`<span
@@ -222,8 +235,14 @@ export class ProgressBorder implements ReactiveController {
         : nothing}`;
   }
 
-  private _layers(o: ProgressOptions, bar: Bar, box: Box, thickness: number, color: string, effect: string, known: boolean) {
+  /**
+   * The bar as one drawing, from the outside in: the color effect, the track,
+   * then the rhythm (the lit part's brightness), which holds the lit part:
+   * the fill, its glow, and the travel inside a mask the shape of the fill.
+   */
+  private _layers(o: ProgressOptions, bar: Bar, box: Box, thickness: number, color: string, travel: Effects["travel"]) {
     const { path, from, range, fillFrom, filled, angles } = bar;
+    const id = this._id;
     const spoke = o.ends === "spoke";
     const caps = o.ends === "round" ? "round" : "butt";
     const view = `0 0 ${box.width} ${box.height}`;
@@ -235,93 +254,131 @@ export class ProgressBorder implements ReactiveController {
     const trackAngles = o.direction === "counterclockwise"
       ? [angles.start, angles.total - angles.filled]
       : [angles.start + angles.filled, angles.total - angles.filled];
-    const stroke = (start: number, length: number, paint: string, extra: Record<string, string> = {}) => svg`<path
+    const stroke = (start: number, length: number, paint: string, cls = "", width = thickness) => svg`<path
+      class=${cls}
       d=${path.d}
       style=${styleMap({
         stroke: paint,
-        "stroke-width": `${thickness}px`,
+        "stroke-width": `${width}px`,
         "stroke-linecap": spoke ? "butt" : caps,
         ...(spoke ? dash(from, range, path.length) : dash(start, length, path.length)),
-        ...extra,
       })}
     ></path>`;
     const circle = spokeCircle(box);
-    const wedge = (id: string, a: number[]) => svg`<mask id=${id} maskUnits="userSpaceOnUse" x="0" y="0" width=${box.width} height=${box.height}>
+    const wedge = (name: string, a: number[]) => svg`<mask id=${`${id}-${name}`} maskUnits="userSpaceOnUse" x="0" y="0" width=${box.width} height=${box.height}>
         <path d=${circle.d} style=${styleMap({
           stroke: "#fff",
           "stroke-width": `${circle.width}px`,
           ...dash((a[0] / 360) * circle.length, (Math.max(0, a[1]) / 360) * circle.length, circle.length),
         })}></path>
       </mask>`;
+    const masked = (name: string) => (spoke ? `url(#${id}-${name})` : "");
     const showFill = filled > 0.5;
-    return html`
-      ${track && (spoke ? trackAngles[1] > 0.1 : range - filled > 0.5)
-        ? html`<svg class="pb-layer pb-track" viewBox=${view} aria-hidden="true">
-            ${spoke ? wedge("pb-track-wedge", trackAngles) : nothing}
-            <g mask=${spoke ? "url(#pb-track-wedge)" : ""}>${stroke(from, range, track)}</g>
-          </svg>`
-        : nothing}
-      ${showFill
-        ? html`<svg class="pb-layer pb-fill" viewBox=${view} aria-hidden="true">
-            ${spoke ? wedge("pb-fill-wedge", fillAngles) : nothing}
-            <g mask=${spoke ? "url(#pb-fill-wedge)" : ""}>${stroke(fillFrom, filled, "var(--pb-color)")}</g>
-          </svg>`
-        : nothing}
-      ${known && showFill && MOVING.has(effect)
-        ? html`<svg class="pb-layer pb-moving" viewBox=${view} aria-hidden="true">
-            ${spoke ? wedge("pb-move-wedge", fillAngles) : nothing}
-            <defs>
-              <mask id="pb-fill-mask" maskUnits="userSpaceOnUse" x="0" y="0" width=${box.width} height=${box.height}>
-                ${svg`<path d=${path.d} style=${styleMap({
-                  fill: "none", stroke: "#fff", "stroke-width": `${thickness}px`, "stroke-linecap": spoke ? "butt" : caps,
-                  ...(spoke ? dash(from, range, path.length) : dash(fillFrom, filled, path.length)),
-                })}></path>`}
-              </mask>
-            </defs>
-            <g mask=${spoke ? "url(#pb-move-wedge)" : ""}><g mask="url(#pb-fill-mask)">
-              ${this._moving(effect, path.d, path.length, thickness, fillFrom, filled, bar.counter, !isSide(o.path))}
-            </g></g>
-          </svg>`
-        : nothing}
-    `;
+    const showTrack = !!track && (spoke ? trackAngles[1] > 0.1 : range - filled > 0.5);
+    const moving = showFill && travel !== "none";
+    // Wider than the bar, so the travel's glow and round ends are not cut along the bar's sides; the pinwheel's spokes keep to the bar
+    const along = svg`<mask id=${`${id}-along`} maskUnits="userSpaceOnUse" x=${-box.width} y=${-box.height} width=${box.width * 3} height=${box.height * 3}>
+        ${stroke(fillFrom, filled, "#fff", "", travel === "pinwheel" ? thickness : thickness * 4)}
+      </mask>`;
+    return html`<svg class="pb-layer" viewBox=${view} aria-hidden="true">
+      <defs>
+        ${spoke && showTrack ? wedge("track", trackAngles) : nothing}
+        ${spoke && showFill ? wedge("fill", fillAngles) : nothing}
+        ${moving ? along : nothing}
+      </defs>
+      <g class="pb-hue">
+        ${showTrack ? svg`<g mask=${masked("track")}>${stroke(from, range, track!, "pb-track")}</g>` : nothing}
+        <g class="pb-rhythm"><g class="pb-lit">
+          ${showFill ? svg`<g mask=${masked("fill")}>${stroke(fillFrom, filled, "var(--pb-color)", "pb-fill")}</g>` : nothing}
+          ${moving
+            ? svg`<g mask=${masked("fill")}><g mask=${`url(#${id}-along)`}>${this._travel(travel, bar, box, thickness, o)}</g></g>`
+            : nothing}
+        </g></g>
+      </g>
+    </svg>`;
   }
 
-  /** The moving effects: a shine or a comet running along the fill the way it grows, or dashes chasing along it. */
-  private _moving(effect: string, d: string, total: number, thickness: number, start: number, length: number, counter: boolean, closed: boolean) {
-    /**
-     * A dash whose head runs from the fill's start to `longest` past its tip, the way the fill
-     * grows, so dashes of different lengths run together. On a closed path a second copy, one
-     * path length back, draws the part past the path's own start.
-     */
-    const run = (dashLength: number, longest: number, paint: string, opacity = 1, seconds = 2.5) => {
-      const [head0, head1] = counter ? [start + length, start - longest] : [start, start + length + longest];
-      const [x0, x1] = counter ? [head0, head1] : [head0 - dashLength, head1 - dashLength];
-      return (closed ? [0, total] : [0]).map((shift) => svg`<path d=${d} class="pb-run" style=${styleMap({
-        stroke: paint,
-        opacity: String(opacity),
-        "stroke-width": `${thickness}px`,
-        "stroke-dasharray": `${dashLength}px ${total + dashLength}px`,
-        "--pb-run-from": `${-(x0 - shift)}px`,
-        "--pb-run-to": `${-(x1 - shift)}px`,
-        "animation-duration": `${seconds}s`,
-      })}></path>`);
-    };
-    if (effect === "shimmer") {
-      const shine = Math.max(12, length * 0.15);
-      return run(shine, shine, "rgba(255, 255, 255, 0.8)", 1, 3);
+  /** The travel: light running along the fill, the way it grows. */
+  private _travel(travel: Effects["travel"], bar: Bar, box: Box, t: number, o: ProgressOptions) {
+    const { path, fillFrom, filled, counter } = bar;
+    const total = path.length;
+    const closed = !isSide(o.path);
+    const loop = closed && filled >= total - 0.5;
+    const k = Math.max(0.01, o.travel_speed) / 100;
+    const longest = Math.min(300, filled * 0.5);
+    // A closed path repeats its dashes every lap; an open one far enough apart that no copy shows
+    const period = closed ? total : 2 * total + 2 * longest;
+    /** Where a dash covering u0 to u1 along the fill (from its start, the way it grows) starts on the path. */
+    const startOf = (u0: number, u1: number) => (counter ? fillFrom + filled - u1 : fillFrom + u0);
+    /** A dash of `length` whose front runs from u0 to u1 along the fill, `back` behind the front. */
+    const run = (length: number, back: number, u0: number, u1: number, seconds: number, style: Record<string, string>, cls = "pb-run") => svg`<path
+      class=${cls}
+      d=${path.d}
+      style=${styleMap({
+        "stroke-dasharray": `${length}px ${period - length}px`,
+        "--pb-f": `${-startOf(u0 - back, u0 - back + length)}px`,
+        "--pb-e": `${-startOf(u1 - back, u1 - back + length)}px`,
+        "--pb-d": `${seconds}s`,
+        ...style,
+      })}
+    ></path>`;
+
+    if (travel === "comet") {
+      const head = Math.max(16, longest);
+      const end = loop ? total : filled + head;
+      const seconds = end / TRAVEL_PACE / k;
+      const n = 30;
+      const tail = Array.from({ length: n }, (_, i) => {
+        const length = (head * (n - i)) / n;
+        const near = (i + 1) / n;
+        const paint = near > 0.8 ? "color-mix(in srgb, var(--pb-color) 40%, #fff)" : near > 0.55 ? "color-mix(in srgb, var(--pb-color) 75%, #fff)" : "var(--pb-color)";
+        return run(length, length, 0, end, seconds, {
+          stroke: paint, opacity: "0.13", "stroke-width": `${t * (0.3 + 0.7 * near)}px`, "stroke-linecap": "round",
+        });
+      });
+      // The head: a hard, round front edge, then white that fades into the tail behind it
+      const front = t / 2;
+      const core = Array.from({ length: 20 }, (_, i) => {
+        const length = front + ((i + 1) / 20) * 3 * t;
+        return run(length, length, 0, end, seconds, { stroke: "#fff", opacity: "0.12", "stroke-width": `${t}px` });
+      });
+      const dot = run(0.001, front, 0, end, seconds, { stroke: "#fff", "stroke-width": `${t}px`, "stroke-linecap": "round" });
+      return svg`<g style=${styleMap({ filter: `blur(${Math.max(1, t / 5)}px)` })}>${tail}</g><g class="pb-head">${core}${dot}</g>`;
     }
-    if (effect === "comet") {
-      const head = Math.max(16, length * 0.2);
-      // The longest, faintest part of the tail first, and the white head on top
-      return COMET_TAIL.map((opacity, i) => run(head * ((i + 1) / COMET_TAIL.length), head, i === 0 ? "#fff" : "var(--pb-color)", opacity)).reverse();
+    if (travel === "shimmer") {
+      const scale = Math.max(0.4, filled / 1000);
+      const sheen = (u0: number, u1: number, seconds: number, cls: string) => svg`<g class=${`pb-sheen ${cls}`}>${[[110, 0.1], [70, 0.18], [40, 0.3], [16, 0.65]].map(([length, opacity]) =>
+        run(length, length / 2, u0, u1, (seconds * scale) / k, { stroke: "#fff", opacity: String(opacity), "stroke-width": `${t}px` }))}</g>`;
+      return svg`${sheen(-60, filled + 60, 4.2, "pb-twinkle")}${sheen(filled + 60, -60, 6.4, "pb-twinkle pb-twinkle-slow")}`;
     }
-    const step = Math.max(4, thickness * 1.5);
-    return svg`<path d=${d} class="pb-dashes" style=${styleMap({
-      stroke: "var(--pb-color)",
-      "stroke-width": `${thickness}px`,
-      "stroke-dasharray": `${step}px ${step}px`,
-      "--pb-chase-step": `${(counter ? 2 : -2) * step}px`,
-    })}></path>`;
+    if (travel === "marquee") {
+      const laps = Math.max(1, Math.round(total / 48));
+      const gap = loop ? total / (3 * laps) : 16;
+      const bulbs = (spacing: number, offset: number, style: Record<string, string>, cls = "") => svg`<path
+        class=${cls}
+        d=${path.d}
+        style=${styleMap({
+          "stroke-width": `${t * 0.95}px`, "stroke-linecap": "round",
+          "stroke-dasharray": `0.001px ${spacing - 0.001}px`, "stroke-dashoffset": `${-(fillFrom + offset)}px`, ...style,
+        })}
+      ></path>`;
+      const step = 0.3 / k;
+      return svg`${bulbs(gap, 0, { stroke: "var(--pb-color)", opacity: "0.28" })}<g class="pb-lamps">${[0, 1, 2].map((j) =>
+        bulbs(3 * gap, j * gap, {
+          stroke: "color-mix(in srgb, var(--pb-color) 45%, #fff)",
+          "animation-duration": `${0.9 / k}s`,
+          "animation-delay": `${-(counter ? j : 2 - j) * step}s`,
+        }, "pb-bulb"))}</g>`;
+    }
+    // Pinwheel: spokes from the card's center sweep around, seen only on the fill
+    const cx = box.width / 2, cy = box.height / 2, reach = box.width + box.height;
+    const spokes = Array.from({ length: 30 }, (_, i) => {
+      const a = (i * 12 * Math.PI) / 180, b = ((i * 12 + 6) * Math.PI) / 180;
+      return svg`<path d=${`M${cx} ${cy}L${cx + reach * Math.cos(a)} ${cy + reach * Math.sin(a)}L${cx + reach * Math.cos(b)} ${cy + reach * Math.sin(b)}Z`} style="fill: var(--pb-color)"></path>`;
+    });
+    return svg`<g class="pb-spin" style=${styleMap({
+      "transform-origin": `${cx}px ${cy}px`, "animation-duration": `${12 / k}s`, "animation-direction": counter ? "reverse" : "normal",
+    })}>${spokes}</g>`;
   }
 }
 

@@ -10,7 +10,22 @@ export type Direction = "clockwise" | "counterclockwise";
 export type Ends = "straight" | "round" | "spoke";
 /** The unfilled part: none, the bar's color dimmed, or another color dimmed. */
 export type Track = "none" | "match" | "custom";
-export type Effect = "none" | "glow" | "pulse" | "breathe" | "flicker" | "shimmer" | "comet" | "chase" | "rainbow";
+/** Light around the bar. */
+export type Glow = "halo";
+/** How the bar's color changes. */
+export type ColorEffect = "rainbow";
+/** How the bar's brightness changes over time. */
+export type Rhythm = "breathe" | "flicker";
+/** Light that runs along the bar. */
+export type Travel = "shimmer" | "comet" | "marquee" | "pinwheel";
+export type Effect = Glow | ColorEffect | Rhythm | Travel;
+/** The effects chosen, one (or none) of each kind. */
+export interface Effects {
+  glow: Glow | "none";
+  color: ColorEffect | "none";
+  rhythm: Rhythm | "none";
+  travel: Travel | "none";
+}
 /** How the text on the bar looks: a pill outlined in its color, a pill filled with it, or the text alone. */
 export type TextStyle = "outlined" | "filled" | "plain";
 
@@ -45,7 +60,11 @@ export interface ProgressOptions {
   ends: Ends;
   track: Track;
   track_color?: string;
-  effect: Effect;
+  /** The effects, at most one of each kind (see EFFECT_KINDS). */
+  effect: Effect[];
+  /** How fast the rhythm and the travel run, in % of their normal speed. */
+  rhythm_speed: number;
+  travel_speed: number;
   /** A color, or "thresholds" for the color of the range the progress is in. A card can offer more values. */
   color?: string;
   /** The ranges for color: thresholds, lowest first. */
@@ -60,7 +79,20 @@ export const PATHS: Path[] = ["full", ...SIDES, "custom"];
 export const DIRECTIONS: Direction[] = ["clockwise", "counterclockwise"];
 export const ENDS: Ends[] = ["straight", "round", "spoke"];
 export const TRACKS: Track[] = ["none", "match", "custom"];
-export const EFFECTS: Effect[] = ["none", "glow", "pulse", "breathe", "flicker", "shimmer", "comet", "chase", "rainbow"];
+/** The effects of each kind; one of each can be combined. */
+export const EFFECT_KINDS: { [K in keyof Effects]: Exclude<Effects[K], "none">[] } = {
+  glow: ["halo"],
+  color: ["rainbow"],
+  rhythm: ["breathe", "flicker"],
+  travel: ["shimmer", "comet", "marquee", "pinwheel"],
+};
+export const EFFECTS: Effect[] = Object.values(EFFECT_KINDS).flat();
+/** Effects of earlier versions, and what replaces each. */
+const REPLACED_EFFECTS: Record<string, string> = {
+  glow: "glow is renamed halo",
+  pulse: "pulse is removed: use halo with breathe",
+  chase: "chase is renamed pinwheel",
+};
 export const TEXT_STYLES: TextStyle[] = ["outlined", "filled", "plain"];
 
 export const PROGRESS_DEFAULTS: ProgressOptions = {
@@ -75,7 +107,9 @@ export const PROGRESS_DEFAULTS: ProgressOptions = {
   direction: "clockwise",
   ends: "straight",
   track: "none",
-  effect: "none",
+  effect: [],
+  rhythm_speed: 100,
+  travel_speed: 100,
   thresholds: [
     { below: 20, color: "error" },
     { below: 60, color: "warning" },
@@ -89,6 +123,25 @@ export const spokeAllowed = (path: Path): boolean => path === "full" || path ===
 
 export const isSide = (path: string): path is Side => (SIDES as string[]).includes(path);
 
+/** The effects as a list: one effect, a list of them, or none (none, or left out). */
+export function effectList(value: unknown): Effect[] {
+  const list = Array.isArray(value) ? value : value === undefined || value === null ? [] : [value];
+  return [...new Set(list.filter((item): item is Effect => (EFFECTS as unknown[]).includes(item)))];
+}
+
+/** The effects by kind; none for a kind not chosen. */
+export function effectsOf(list: Effect[]): Effects {
+  const pick = <K extends keyof Effects>(kind: K) =>
+    (list.find((effect) => (EFFECT_KINDS[kind] as Effect[]).includes(effect)) ?? "none") as Effects[K];
+  return { glow: pick("glow"), color: pick("color"), rhythm: pick("rhythm"), travel: pick("travel") };
+}
+
+/** The options as a card's YAML gives them: effect may be one effect or a list, and none. */
+export type ProgressGiven = Partial<Omit<ProgressOptions, "text" | "effect">> & {
+  text?: Partial<ProgressText>;
+  effect?: Effect | Effect[] | "none";
+};
+
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -96,13 +149,11 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
  * The options with the defaults filled in. A card passes its own defaults
  * where it differs from these; the given options win over both.
  */
-export function progressOptions(
-  given?: Partial<Omit<ProgressOptions, "text">> & { text?: Partial<ProgressText> },
-  defaults: Partial<Omit<ProgressOptions, "text">> & { text?: Partial<ProgressText> } = {},
-): ProgressOptions {
+export function progressOptions(given?: ProgressGiven, defaults: ProgressGiven = {}): ProgressOptions {
   const { text: givenText, ...rest } = given ?? {};
   const { text: cardText, ...cardRest } = defaults;
-  const merged = { ...PROGRESS_DEFAULTS, ...cardRest, ...rest } as ProgressOptions;
+  const merged = { ...PROGRESS_DEFAULTS, ...cardRest, ...rest } as unknown as ProgressOptions;
+  merged.effect = effectList(merged.effect);
   merged.text = { ...PROGRESS_DEFAULTS.text, ...cardText, ...givenText };
   if (merged.ends === "spoke" && !spokeAllowed(merged.path)) merged.ends = "straight";
   return merged;
@@ -121,6 +172,27 @@ const number = (key: string, value: unknown, min: number, max: number, entities 
   }
 };
 
+const speed = (key: string, value: unknown, entities: boolean) => {
+  if (value === undefined || (entities && typeof value === "string" && value.includes("."))) return;
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
+    throw new Error(`${key} must be a number above 0, in % of the normal speed`);
+  }
+};
+
+/** Throws an error for an unknown or replaced effect, and for two effects of one kind. */
+export function checkEffects(key: string, value: unknown): void {
+  if (value === undefined || value === "none") return;
+  const list = Array.isArray(value) ? value : [value];
+  for (const item of list) {
+    if (typeof item === "string" && REPLACED_EFFECTS[item]) throw new Error(`${key}: ${REPLACED_EFFECTS[item]}`);
+    if (!(EFFECTS as unknown[]).includes(item)) throw new Error(`Unknown ${key}: ${String(item)}. Use any of: ${EFFECTS.join(", ")}`);
+  }
+  for (const effects of Object.values(EFFECT_KINDS) as string[][]) {
+    const both = list.filter((item) => effects.includes(item));
+    if (both.length > 1) throw new Error(`${key} has ${both.join(" and ")}; use only one of them`);
+  }
+}
+
 /**
  * Throws an error that names the first wrong option. `name` is the group's
  * key in the card's YAML; `colors` are the card's own values for color.
@@ -136,7 +208,9 @@ export function checkProgress(given: unknown, name: string, colors: string[] = [
   one(`${name}.direction`, p.direction, DIRECTIONS);
   one(`${name}.ends`, p.ends, ENDS);
   one(`${name}.track`, p.track, TRACKS);
-  one(`${name}.effect`, p.effect, EFFECTS);
+  checkEffects(`${name}.effect`, p.effect);
+  speed(`${name}.rhythm_speed`, p.rhythm_speed, entities);
+  speed(`${name}.travel_speed`, p.travel_speed, entities);
   number(`${name}.start`, p.start, 0, 359, entities);
   number(`${name}.end`, p.end, 1, 360, entities);
   number(`${name}.starts_at`, p.starts_at, 0, 100, entities);
