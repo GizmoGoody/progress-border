@@ -27,10 +27,8 @@ describe("effects", () => {
     expect(effectsOf(["flicker", "halo"])).toEqual({ glow: "halo", color: "none", rhythm: "flicker", travel: "none" });
   });
 
-  it("names the replacement of an old effect", () => {
-    expect(() => checkProgress({ effect: "glow" }, "progress")).toThrow("progress.effect: glow is renamed halo");
-    expect(() => checkProgress({ effect: ["pulse"] }, "progress")).toThrow(/use halo with breathe/);
-    expect(() => checkProgress({ effect: "chase" }, "progress")).toThrow(/renamed pinwheel/);
+  it("names an unknown effect", () => {
+    expect(() => checkProgress({ effect: "sparkle" }, "progress")).toThrow(/Unknown progress.effect: sparkle/);
   });
 
   it("allows one effect of each kind", () => {

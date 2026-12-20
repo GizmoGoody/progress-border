@@ -87,12 +87,6 @@ export const EFFECT_KINDS: { [K in keyof Effects]: Exclude<Effects[K], "none">[]
   travel: ["shimmer", "comet", "marquee", "pinwheel"],
 };
 export const EFFECTS: Effect[] = Object.values(EFFECT_KINDS).flat();
-/** Effects of earlier versions, and what replaces each. */
-const REPLACED_EFFECTS: Record<string, string> = {
-  glow: "glow is renamed halo",
-  pulse: "pulse is removed: use halo with breathe",
-  chase: "chase is renamed pinwheel",
-};
 export const TEXT_STYLES: TextStyle[] = ["outlined", "filled", "plain"];
 
 export const PROGRESS_DEFAULTS: ProgressOptions = {
@@ -179,12 +173,11 @@ const speed = (key: string, value: unknown, entities: boolean) => {
   }
 };
 
-/** Throws an error for an unknown or replaced effect, and for two effects of one kind. */
+/** Throws an error for an unknown effect, and for two effects of one kind. */
 export function checkEffects(key: string, value: unknown): void {
   if (value === undefined || value === "none") return;
   const list = Array.isArray(value) ? value : [value];
   for (const item of list) {
-    if (typeof item === "string" && REPLACED_EFFECTS[item]) throw new Error(`${key}: ${REPLACED_EFFECTS[item]}`);
     if (!(EFFECTS as unknown[]).includes(item)) throw new Error(`Unknown ${key}: ${String(item)}. Use any of: ${EFFECTS.join(", ")}`);
   }
   for (const effects of Object.values(EFFECT_KINDS) as string[][]) {

@@ -7,7 +7,7 @@ Each card bundles it into its own file. Users install only the card.
 ## Install
 
 ```sh
-npm install github:GizmoGoody/progress-border#v0.4.0
+npm install github:GizmoGoody/progress-border#v0.4.1
 ```
 
 `lit` 3 is a peer dependency: the card's own copy is used.
@@ -52,8 +52,6 @@ effect:
   - flicker
 rhythm_speed: 150
 ```
-
-Version 0.4.0 renamed `glow` to `halo` and `chase` to `pinwheel`, and removed `pulse` (use `halo` with `breathe`). `checkProgress` names the replacement.
 
 ## Values from entities
 
