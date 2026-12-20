@@ -11,10 +11,9 @@ export const progressStyles = css`
   .pb-layer path { fill: none; transition: stroke-dasharray 0.5s ease, stroke-dashoffset 0.5s ease; }
   .pb-layer path.pb-run, .pb-layer .pb-lamps path, .pb-layer .pb-spin path { transition: none; }
 
-  /* Glow: on the lit part (the fill and the travel) */
-  .pb-halo .pb-lit { filter: drop-shadow(0 0 4px var(--pb-color)) drop-shadow(0 0 12px var(--pb-color)); }
-  /* Color: on the whole bar */
-  .pb-rainbow .pb-hue { animation: pb-hue 6s linear infinite; }
+  /* Glow (Halo) and the travel's light and blur are SVG filters in the drawing: Safari and the iOS app ignore CSS filters on SVG groups */
+  /* Color: on the whole bar, a CSS filter on its HTML element, which every browser draws */
+  .pb-rainbow { animation: pb-hue 6s linear infinite; }
   /* Rhythm: the lit part's brightness, its glow included; the track stays steady */
   .pb-breathe .pb-rhythm { animation: pb-breathe calc(3.2s / var(--pb-kr, 1)) ease-in-out infinite; }
   .pb-flicker .pb-rhythm { animation: pb-neon calc(5s / var(--pb-kr, 1)) linear infinite; }
@@ -22,11 +21,8 @@ export const progressStyles = css`
   .pb-dim .pb-fill { opacity: 0.4; }
   .pb-dimmer .pb-fill { opacity: 0.18; }
   .pb-run { animation: pb-run var(--pb-d) linear infinite; }
-  .pb-head { filter: drop-shadow(0 0 2px #fff); }
-  .pb-sheen { filter: blur(2.5px); }
   .pb-twinkle { animation: pb-twinkle 1.7s ease-in-out infinite; }
   .pb-twinkle-slow { animation-duration: 2.3s; animation-direction: reverse; }
-  .pb-lamps { filter: drop-shadow(0 0 2px var(--pb-color)) drop-shadow(0 0 5px var(--pb-color)); }
   .pb-bulb { animation: pb-bulb 0.9s steps(1) infinite; }
   .pb-spin { animation: pb-spin 12s linear infinite; }
   /* While the progress is not known, the whole range breathes */

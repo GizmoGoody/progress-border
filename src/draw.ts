@@ -224,7 +224,7 @@ export class ProgressBorder implements ReactiveController {
         class=${classes}
         style=${styleMap({ "--pb-color": color, "--pb-kr": String(Math.max(0.01, options.rhythm_speed) / 100) })}
       >
-        ${thickness > 0 ? this._layers(options, bar, box, thickness, color, fx.travel) : nothing}
+        ${thickness > 0 ? this._layers(options, bar, box, thickness, color, fx) : nothing}
       </div>
       ${items.length
         ? html`<span
@@ -236,12 +236,13 @@ export class ProgressBorder implements ReactiveController {
   }
 
   /**
-   * The bar as one drawing, from the outside in: the color effect, the track,
+   * The bar as one drawing (the color effect turns all of it): the track,
    * then the rhythm (the lit part's brightness), which holds the lit part:
    * the fill, its glow, and the travel inside a mask the shape of the fill.
    */
-  private _layers(o: ProgressOptions, bar: Bar, box: Box, thickness: number, color: string, travel: Effects["travel"]) {
+  private _layers(o: ProgressOptions, bar: Bar, box: Box, thickness: number, color: string, fx: Effects) {
     const { path, from, range, fillFrom, filled, angles } = bar;
+    const { travel } = fx;
     const id = this._id;
     const spoke = o.ends === "spoke";
     const caps = o.ends === "round" ? "round" : "butt";
@@ -280,21 +281,34 @@ export class ProgressBorder implements ReactiveController {
     const along = svg`<mask id=${`${id}-along`} maskUnits="userSpaceOnUse" x=${-box.width} y=${-box.height} width=${box.width * 3} height=${box.height * 3}>
         ${stroke(fillFrom, filled, "#fff", "", travel === "pinwheel" ? thickness : thickness * 4)}
       </mask>`;
+    // Light and blur are SVG filters, not CSS filters, which Safari and the iOS app ignore on SVG groups
+    const filter = (name: string, primitives: unknown, margin = thickness * 4 + 24) => svg`<filter
+        id=${`${id}-${name}`} filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB"
+        x=${-margin} y=${-margin} width=${box.width + 2 * margin} height=${box.height + 2 * margin}
+      >${primitives}</filter>`;
+    const shine = (blur: number, paint: string) => svg`<feDropShadow dx="0" dy="0" stdDeviation=${blur / 2} style=${styleMap({ "flood-color": paint })}></feDropShadow>`;
+    const blur = (radius: number) => svg`<feGaussianBlur stdDeviation=${radius}></feGaussianBlur>`;
+    const filters = [
+      fx.glow === "halo" ? filter("halo", svg`${shine(4, color)}${shine(12, color)}`) : nothing,
+      moving && travel === "comet" ? svg`${filter("tail", blur(Math.max(1, thickness / 5)))}${filter("head", shine(2, "#fff"))}` : nothing,
+      moving && travel === "shimmer" ? filter("sheen", blur(2.5)) : nothing,
+      moving && travel === "marquee" ? filter("lamps", svg`${shine(2, color)}${shine(5, color)}`) : nothing,
+    ];
+    const by = (name: string, on: boolean) => (on ? `url(#${id}-${name})` : "");
     return html`<svg class="pb-layer" viewBox=${view} aria-hidden="true">
       <defs>
         ${spoke && showTrack ? wedge("track", trackAngles) : nothing}
         ${spoke && showFill ? wedge("fill", fillAngles) : nothing}
         ${moving ? along : nothing}
+        ${filters}
       </defs>
-      <g class="pb-hue">
-        ${showTrack ? svg`<g mask=${masked("track")}>${stroke(from, range, track!, "pb-track")}</g>` : nothing}
-        <g class="pb-rhythm"><g class="pb-lit">
+      ${showTrack ? svg`<g mask=${masked("track")}>${stroke(from, range, track!, "pb-track")}</g>` : nothing}
+        <g class="pb-rhythm"><g class="pb-lit" filter=${by("halo", fx.glow === "halo")}>
           ${showFill ? svg`<g mask=${masked("fill")}>${stroke(fillFrom, filled, "var(--pb-color)", "pb-fill")}</g>` : nothing}
           ${moving
             ? svg`<g mask=${masked("fill")}><g mask=${`url(#${id}-along)`}>${this._travel(travel, bar, box, thickness, o)}</g></g>`
             : nothing}
         </g></g>
-      </g>
     </svg>`;
   }
 
@@ -343,11 +357,11 @@ export class ProgressBorder implements ReactiveController {
         return run(length, length, 0, end, seconds, { stroke: "#fff", opacity: "0.12", "stroke-width": `${t}px` });
       });
       const dot = run(0.001, front, 0, end, seconds, { stroke: "#fff", "stroke-width": `${t}px`, "stroke-linecap": "round" });
-      return svg`<g style=${styleMap({ filter: `blur(${Math.max(1, t / 5)}px)` })}>${tail}</g><g class="pb-head">${core}${dot}</g>`;
+      return svg`<g filter=${`url(#${this._id}-tail)`}>${tail}</g><g filter=${`url(#${this._id}-head)`}>${core}${dot}</g>`;
     }
     if (travel === "shimmer") {
       const scale = Math.max(0.4, filled / 1000);
-      const sheen = (u0: number, u1: number, seconds: number, cls: string) => svg`<g class=${`pb-sheen ${cls}`}>${[[110, 0.1], [70, 0.18], [40, 0.3], [16, 0.65]].map(([length, opacity]) =>
+      const sheen = (u0: number, u1: number, seconds: number, cls: string) => svg`<g class=${cls} filter=${`url(#${this._id}-sheen)`}>${[[110, 0.1], [70, 0.18], [40, 0.3], [16, 0.65]].map(([length, opacity]) =>
         run(length, length / 2, u0, u1, (seconds * scale) / k, { stroke: "#fff", opacity: String(opacity), "stroke-width": `${t}px` }))}</g>`;
       return svg`${sheen(-60, filled + 60, 4.2, "pb-twinkle")}${sheen(filled + 60, -60, 6.4, "pb-twinkle pb-twinkle-slow")}`;
     }
@@ -363,7 +377,7 @@ export class ProgressBorder implements ReactiveController {
         })}
       ></path>`;
       const step = 0.3 / k;
-      return svg`${bulbs(gap, 0, { stroke: "var(--pb-color)", opacity: "0.28" })}<g class="pb-lamps">${[0, 1, 2].map((j) =>
+      return svg`${bulbs(gap, 0, { stroke: "var(--pb-color)", opacity: "0.28" })}<g class="pb-lamps" filter=${`url(#${this._id}-lamps)`}>${[0, 1, 2].map((j) =>
         bulbs(3 * gap, j * gap, {
           stroke: "color-mix(in srgb, var(--pb-color) 45%, #fff)",
           "animation-duration": `${0.9 / k}s`,

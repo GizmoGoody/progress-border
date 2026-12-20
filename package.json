@@ -1,6 +1,6 @@
 {
   "name": "@gizmogoody/progress-border",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "A progress bar along a card's border, shared by GizmoGoody Home Assistant cards.",
   "type": "module",
   "main": "dist/index.js",
