@@ -236,7 +236,7 @@ export class ProgressBorder implements ReactiveController {
   }
 
   /**
-   * The bar as one drawing (the color effect turns all of it): the track,
+   * The bar as one drawing (the color effect turns all of it), cut to the card's rounded shape: the track,
    * then the rhythm (the lit part's brightness), which holds the lit part:
    * the fill, its glow, and the travel inside a mask the shape of the fill.
    */
@@ -295,20 +295,23 @@ export class ProgressBorder implements ReactiveController {
       moving && travel === "marquee" ? filter("lamps", svg`${shine(2, color)}${shine(5, color)}`) : nothing,
     ];
     const by = (name: string, on: boolean) => (on ? `url(#${id}-${name})` : "");
+    // The bar is cut to the card's rounded shape here, not by its host, so a side's ends follow the corners while the Halo spreads outside
+    const card = `url(#${id}-card)`;
     return html`<svg class="pb-layer" viewBox=${view} aria-hidden="true">
       <defs>
         ${spoke && showTrack ? wedge("track", trackAngles) : nothing}
         ${spoke && showFill ? wedge("fill", fillAngles) : nothing}
         ${moving ? along : nothing}
         ${filters}
+        <clipPath id=${`${id}-card`}><rect width=${box.width} height=${box.height} rx=${box.radius} ry=${box.radius}></rect></clipPath>
       </defs>
-      ${showTrack ? svg`<g mask=${masked("track")}>${stroke(from, range, track!, "pb-track")}</g>` : nothing}
-        <g class="pb-rhythm"><g class="pb-lit" filter=${by("halo", fx.glow === "halo")}>
+      ${showTrack ? svg`<g clip-path=${card}><g mask=${masked("track")}>${stroke(from, range, track!, "pb-track")}</g></g>` : nothing}
+        <g class="pb-rhythm"><g class="pb-lit" filter=${by("halo", fx.glow === "halo")}><g clip-path=${card}>
           ${showFill ? svg`<g mask=${masked("fill")}>${stroke(fillFrom, filled, "var(--pb-color)", "pb-fill")}</g>` : nothing}
           ${moving
             ? svg`<g mask=${masked("fill")}><g mask=${`url(#${id}-along)`}>${this._travel(travel, bar, box, thickness, o)}</g></g>`
             : nothing}
-        </g></g>
+        </g></g></g>
     </svg>`;
   }
 

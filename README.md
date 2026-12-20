@@ -7,7 +7,7 @@ Each card bundles it into its own file. Users install only the card.
 ## Install
 
 ```sh
-npm install github:GizmoGoody/progress-border#v0.4.2
+npm install github:GizmoGoody/progress-border#v0.4.3
 ```
 
 `lit` 3 is a peer dependency: the card's own copy is used.
@@ -75,7 +75,7 @@ import { barColor, checkProgress, progressOptions, ProgressBorder, progressStyle
 
 class MyCard extends LitElement {
   static styles = [myStyles, progressStyles];
-  // The element the bar covers: positioned, with the card's corner radius; it must not clip, so the glow shows
+  // The element the bar covers: positioned, with the card's corner radius; it must not clip, so the glow shows (the bar itself is cut to the corner radius)
   private _progress = new ProgressBorder(this, () => this.renderRoot.querySelector(".over"));
 
   render() {
